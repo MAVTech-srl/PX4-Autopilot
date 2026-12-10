@@ -18,6 +18,11 @@ if [ "$#" -eq 0 ]; then
 fi
 
 docker run --init -it --rm --privileged \
+  --runtime=nvidia \
+  --gpus all \
+  --env=NVIDIA_DRIVER_CAPABILITIES=compute,utility,graphics,display,video \
+  --env=__NV_PRIME_RENDER_OFFLOAD=1 \
+  --env=__GLX_VENDOR_LIBRARY_NAME=nvidia \
   --env=LOCAL_USER_ID="$(id -u)" \
   --env=LOCAL_GROUP_ID="$(id -g)" \
   --env=GZ_PARTITION=sim \
