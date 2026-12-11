@@ -320,7 +320,7 @@ PARAM_DEFINE_FLOAT(PLD_SRCH_WDOG, 60.0f);
  * @boolean
  * @group Precision Land
  */
-PARAM_DEFINE_INT32(PLD_YAW_EN, 0);
+PARAM_DEFINE_INT32(PLD_YAW_EN, 1); // era a 0, provo ad 1
 
 /**
  * Maximum landing target yaw reference rate
