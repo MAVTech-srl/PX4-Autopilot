@@ -118,4 +118,6 @@ px4_add_romfs_files(
 	71002_gz_spacecraft_2d
 
 	# [22000, 22999] Reserve for custom models
+	22005_gz_indoor_5
+	22007_gz_indoor_7
 )
