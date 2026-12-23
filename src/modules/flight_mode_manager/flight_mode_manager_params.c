@@ -34,3 +34,42 @@
 /**
  * @file flight_mode_manager_params.c
  */
+
+/**
+ * SITL 3D centre-to-obstacle safety margin
+ *
+ * Centre-to-obstacle distance including the vehicle envelope.
+ * Keep CP_DIST disabled for the active SITL 3D controller.
+ *
+ * @unit m
+ * @min 0.01
+ * @max 5
+ * @decimal 2
+ * @group Multicopter Position Control
+ */
+PARAM_DEFINE_FLOAT(CP3_DIST, 0.5f);
+
+/**
+ * Apply 3D obstacle limits in SITL Position mode
+ *
+ * Selects direct stick velocity control while enabled. Requires CP_DIST disabled
+ * and a fresh obstacle sphere. Zero leaves the observer in diagnostic mode.
+ *
+ * @boolean
+ * @group Multicopter Position Control
+ */
+PARAM_DEFINE_INT32(CP3_ENABLE, 0);
+
+/**
+ * Maximum SITL stick deflection towards observed free space
+ *
+ * In Position, a horizontal stick command can be redirected sideways
+ * or upwards. Zero selects braking only. Requires CP3_ENABLE.
+ *
+ * @unit deg
+ * @min 0
+ * @max 30
+ * @decimal 1
+ * @group Multicopter Position Control
+ */
+PARAM_DEFINE_FLOAT(CP3_GUIDE_ANG, 0.f);

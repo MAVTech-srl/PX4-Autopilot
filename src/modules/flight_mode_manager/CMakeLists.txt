@@ -118,3 +118,9 @@ px4_add_module(
 foreach(task ${flight_tasks_all})
 	target_link_libraries(modules__flight_mode_manager PUBLIC FlightTask${task})
 endforeach()
+
+if(PX4_BOARD MATCHES "sitl")
+	add_executable(collision_shadow_test EXCLUDE_FROM_ALL test/CollisionShadowTest.cpp)
+	add_dependencies(collision_shadow_test uorb_headers prebuild_targets)
+	target_compile_options(collision_shadow_test PRIVATE -UNDEBUG)
+endif()

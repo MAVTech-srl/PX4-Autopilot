@@ -39,6 +39,7 @@
 
 #include "CollisionPrevention.hpp"
 #include "ObstacleMath.hpp"
+#include "CollisionControl.hpp"
 #include <px4_platform_common/events.h>
 
 using namespace matrix;
@@ -448,8 +449,8 @@ CollisionPrevention::_adaptSetpointDirection(Vector2f &setpoint_dir, int &setpoi
 
 		const int bin = ObstacleMath::wrap_bin(i, BIN_COUNT);
 		mean_dist = mean_dist / (2.f * filter_size + 1.f);
-		const float deviation_cost = _param_cp_dist.get() * 50.f * abs(i - sp_index_original);
-		const float bin_cost = deviation_cost - mean_dist - _obstacle_map_body_frame.distances[bin];
+		const float bin_cost = collision_control::cost(_obstacle_map_body_frame.distances[bin], mean_dist,
+				       _param_cp_dist.get() * 100.f, abs(i - sp_index_original));
 
 		if (bin_cost < best_cost && _obstacle_map_body_frame.distances[bin] != UINT16_MAX) {
 			best_cost = bin_cost;
@@ -487,38 +488,17 @@ float CollisionPrevention::_getObstacleDistance(const Vector2f &direction)
 Vector2f
 CollisionPrevention::_constrainAccelerationSetpoint(const float &setpoint_length)
 {
-	Vector2f new_setpoint{};
-	const Vector2f normal_component = _closest_dist_dir * (_setpoint_dir.dot(_closest_dist_dir));
-	const Vector2f tangential_component = _setpoint_dir - normal_component;
-
-	const float normal_scale = _getScale(_closest_dist);
-
-
-	const float closest_dist_tangential = _getObstacleDistance(tangential_component);
-	const float tangential_scale = _getScale(closest_dist_tangential);
-
-
-	// only scale accelerations towards the obstacle
-	if (_closest_dist_dir.dot(_setpoint_dir) > 0) {
-		new_setpoint = (tangential_component * tangential_scale + normal_component * normal_scale) * setpoint_length;
-
-	} else {
-		new_setpoint = _setpoint_dir * setpoint_length;
-	}
-
-	return new_setpoint;
+	return collision_control::constrainAcceleration(_setpoint_dir, _closest_dist_dir, setpoint_length,
+			_getScale(_closest_dist), [this](const Vector2f &tangent) {
+		return _getScale(_getObstacleDistance(tangent));
+	});
 }
 
 float
 CollisionPrevention::_getScale(const float &reference_distance)
 {
-	float scale = (reference_distance - _min_dist_to_keep);
-	const float scale_distance = math::max(_min_dist_to_keep, _param_mpc_vel_manual.get() / _param_mpc_xy_p.get());
-
-	// if scale is positive, square it and scale it with the scale_distance
-	scale = scale > 0 ? powf(scale / scale_distance, 2) : scale;
-	scale = math::min(scale, 1.0f);
-	return scale;
+	return collision_control::scale(reference_distance, _min_dist_to_keep, _param_mpc_vel_manual.get(),
+					_param_mpc_xy_p.get());
 }
 
 void CollisionPrevention::_getVelocityCompensationAcceleration(const float vehicle_yaw_angle_rad,
@@ -557,7 +537,7 @@ void CollisionPrevention::_getVelocityCompensationAcceleration(const float vehic
 			if (stop_distance >= 0.f) {
 				const float max_vel = math::trajectory::computeMaxSpeedFromDistance(_param_mpc_jerk_max.get(),
 						      _param_mpc_acc_hor.get(), stop_distance, 0.f);
-				curr_acc_vel_constraint = _param_mpc_xy_vel_p_acc.get() * math::min(max_vel - curr_vel_parallel, 0.f);
+				curr_acc_vel_constraint = collision_control::compensation(max_vel, curr_vel_parallel, _param_mpc_xy_vel_p_acc.get());
 
 			} else {
 				curr_acc_vel_constraint = -1.f * _param_mpc_xy_vel_p_acc.get() * curr_vel_parallel;

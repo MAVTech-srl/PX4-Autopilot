@@ -119,10 +119,74 @@ void FlightModeManager::Run()
 			generateTrajectorySetpoint(dt, vehicle_local_position);
 		}
 
+#ifdef CONFIG_ARCH_BOARD_PX4_SITL
+		if (!isAnyTaskActive()) {
+			processSphere(vehicle_local_position, nullptr, nullptr);
+		}
+#endif
+
 	}
 
 	perf_end(_loop_perf);
 }
+
+#ifdef CONFIG_ARCH_BOARD_PX4_SITL
+void FlightModeManager::processSphere(const vehicle_local_position_s &position, trajectory_setpoint_s *sp,
+				      vehicle_constraints_s *constraints)
+{
+	_observer.record(position);
+	const uint64_t now = hrt_absolute_time();
+	obstacle_sphere_s scan{};
+
+	if (_sphere_sub.update(&scan)) {
+		_observer.receive(scan, now);
+	}
+
+	if (_observer.active() || useSphere()) {
+		const auto mode = sphere3d::modeFor(_vehicle_status_sub.get(), _current_task.index == FlightTaskIndex::Auto);
+		// CP_DIST > 0 also activates the legacy controller. Never set it here.
+		const sphere3d::Limits limits{
+			_param_cp_dist.get() > 0.f ? _param_cp_dist.get() : _param_cp3_dist.get(),
+			_param_cp_delay.get(), _param_acc_hor.get(), _param_acc_up.get(), _param_acc_down.get(), _param_jerk.get()
+		};
+		const float *velocity = sp && mode != sphere3d::Mode::Inactive ? sp->velocity : nullptr;
+		_cp3_flags.update();
+		_cp3_ev_yaw.update();
+		const bool local_yaw = sphere3d::localYawValid(_cp3_flags.get(), _cp3_ev_yaw.get(), now);
+		const bool eligible = (mode == sphere3d::Mode::Position && _current_task.index == FlightTaskIndex::ManualPosition)
+				      || mode == sphere3d::Mode::Land;
+		const auto &land = _vehicle_land_detected_sub.get();
+		const auto &status = _vehicle_status_sub.get();
+		const bool guide = useSphere() && eligible && mode == sphere3d::Mode::Position && sp && constraints
+				   && status.arming_state == vehicle_status_s::ARMING_STATE_ARMED && !status.failsafe
+				   && _takeoff_state == takeoff_status_s::TAKEOFF_STATE_FLIGHT && land.timestamp
+				   && !land.landed && !land.maybe_landed && !land.ground_contact && !land.freefall;
+		_guide.configure(_param_vel_manual.get(), _param_xy_p.get(), _param_xy_vel_p_acc.get());
+		auto report = _observer.evaluate(position, velocity, now, limits, mode, local_yaw, guide ? &_guide : nullptr,
+						 _param_cp3_guide_ang.get(), guide ? constraints->speed_up : 0.f);
+
+		if (!guide || report.status) { _guide.reset(); }
+
+		if (sp && constraints && eligible && !_vehicle_status_sub.get().failsafe) {
+			sphere3d::apply(report, *sp, *constraints, mode, useSphere());
+		}
+
+		if (report.enabled && mode == sphere3d::Mode::Position && sp && !_vehicle_land_detected_sub.get().landed
+		    && _vehicle_status_sub.get().arming_state == vehicle_status_s::ARMING_STATE_ARMED) {
+			_stop_lock.update(position, report, *sp);
+
+			if (!(sp->velocity[2] < -1.e-3f)) {
+				constraints->want_takeoff = false;
+			}
+
+		} else {
+			_stop_lock = {};
+		}
+
+		_shadow_pub.publish(report);
+	}
+}
+#endif
 
 void FlightModeManager::updateParams()
 {
@@ -208,7 +272,14 @@ void FlightModeManager::start_flight_task()
 		found_some_task = true;
 		FlightTaskError error = FlightTaskError::NoError;
 
-		switch (_param_mpc_pos_mode.get()) {
+		int position_mode = _param_mpc_pos_mode.get();
+#ifdef CONFIG_ARCH_BOARD_PX4_SITL
+		// Avoid integrating a blocked stick command in the acceleration task.
+		if (useSphere() && !task_failure && !_vehicle_status_sub.get().failsafe) {
+			position_mode = 0;
+		}
+#endif
+		switch (position_mode) {
 		case 0:
 			error = switchTask(FlightTaskIndex::ManualPosition);
 			break;
@@ -345,7 +416,9 @@ void FlightModeManager::generateTrajectorySetpoint(const float dt,
 		_current_task.task->reActivate();
 	}
 
-
+#ifdef CONFIG_ARCH_BOARD_PX4_SITL
+	processSphere(vehicle_local_position, &setpoint, &constraints);
+#endif
 	setpoint.timestamp = hrt_absolute_time();
 	_trajectory_setpoint_pub.publish(setpoint);
 

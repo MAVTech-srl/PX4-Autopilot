@@ -222,6 +222,8 @@ void LoggedTopics::add_default_topics()
 	}
 
 #ifdef CONFIG_ARCH_BOARD_PX4_SITL
+	add_topic("obstacle_sphere");
+	add_topic("collision_shadow", 50);
 	add_topic("fw_virtual_attitude_setpoint");
 	add_topic("mc_virtual_attitude_setpoint");
 	add_optional_topic("vehicle_torque_setpoint_virtual_mc");

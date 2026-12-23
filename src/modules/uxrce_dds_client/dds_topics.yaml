@@ -17,6 +17,10 @@ publications:
   - topic: /fmu/out/battery_status
     type: px4_msgs::msg::BatteryStatus
 
+  - topic: /fmu/out/collision_shadow
+    type: indoor_5_rog::msg::CollisionShadow
+    sitl_only: true
+
   - topic: /fmu/out/collision_constraints
     type: px4_msgs::msg::CollisionConstraints
 
@@ -123,6 +127,10 @@ subscriptions:
 
   - topic: /fmu/in/onboard_computer_status
     type: px4_msgs::msg::OnboardComputerStatus
+
+  - topic: /fmu/in/obstacle_sphere
+    type: indoor_5_rog::msg::ObstacleSphere
+    sitl_only: true
 
   - topic: /fmu/in/obstacle_distance
     type: px4_msgs::msg::ObstacleDistance

@@ -43,6 +43,7 @@ import em
 import yaml
 
 parser = argparse.ArgumentParser()
+parser.add_argument("--sitl", action="store_true", help="Include simulation-only diagnostic topics")
 parser.add_argument("-y", "--dds-topics-file", dest='yaml_file', type=str,
                     help="Setup topics file path, by default using 'dds_topics.yaml'")
 
@@ -78,6 +79,10 @@ if not os.path.exists(folder_name):
 # open yaml file to load dictionary of publications and subscriptions
 with open(args.yaml_file, 'r') as file:
     msg_map = yaml.safe_load(file)
+
+if not args.sitl:
+    for group in ('publications', 'subscriptions', 'subscriptions_multi'):
+        msg_map[group] = [t for t in (msg_map[group] or []) if not t.get('sitl_only')]
 
 merged_em_globals = {}
 all_type_includes = []

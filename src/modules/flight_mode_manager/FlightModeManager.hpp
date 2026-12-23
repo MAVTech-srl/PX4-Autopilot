@@ -57,6 +57,10 @@
 #include <uORB/topics/vehicle_local_position_setpoint.h>
 #include <uORB/topics/vehicle_status.h>
 
+#ifdef CONFIG_ARCH_BOARD_PX4_SITL
+#include "CollisionShadow.hpp"
+#endif
+
 #include <new>
 
 enum class FlightTaskError : int {
@@ -153,7 +157,37 @@ private:
 	uORB::Publication<trajectory_setpoint_s> _trajectory_setpoint_pub{ORB_ID(trajectory_setpoint)};
 	uORB::Publication<vehicle_constraints_s> _vehicle_constraints_pub{ORB_ID(vehicle_constraints)};
 
+#ifdef CONFIG_ARCH_BOARD_PX4_SITL
+	bool useSphere() const { return _param_cp3_enable.get() && _param_cp_dist.get() <= 0.f; }
+	void processSphere(const vehicle_local_position_s &position, trajectory_setpoint_s *sp, vehicle_constraints_s *constraints);
+	sphere3d::Observer _observer;
+	sphere3d::Guidance _guide;
+	sphere3d::StopLock _stop_lock;
+	uORB::SubscriptionData<estimator_status_flags_s> _cp3_flags{ORB_ID(estimator_status_flags)};
+	uORB::SubscriptionData<estimator_aid_source1d_s> _cp3_ev_yaw{ORB_ID(estimator_aid_src_ev_yaw)};
+	uORB::Subscription _sphere_sub{ORB_ID(obstacle_sphere)};
+	uORB::Publication<collision_shadow_s> _shadow_pub{ORB_ID(collision_shadow)};
+#endif
+
+#ifdef CONFIG_ARCH_BOARD_PX4_SITL
+	DEFINE_PARAMETERS(
+		(ParamInt<px4::params::MPC_POS_MODE>) _param_mpc_pos_mode,
+		(ParamFloat<px4::params::CP_DIST>) _param_cp_dist,
+		(ParamFloat<px4::params::CP3_DIST>) _param_cp3_dist,
+		(ParamInt<px4::params::CP3_ENABLE>) _param_cp3_enable,
+		(ParamFloat<px4::params::CP3_GUIDE_ANG>) _param_cp3_guide_ang,
+		(ParamFloat<px4::params::CP_DELAY>) _param_cp_delay,
+		(ParamFloat<px4::params::MPC_VEL_MANUAL>) _param_vel_manual,
+		(ParamFloat<px4::params::MPC_XY_P>) _param_xy_p,
+		(ParamFloat<px4::params::MPC_XY_VEL_P_ACC>) _param_xy_vel_p_acc,
+		(ParamFloat<px4::params::MPC_ACC_HOR>) _param_acc_hor,
+		(ParamFloat<px4::params::MPC_ACC_UP_MAX>) _param_acc_up,
+		(ParamFloat<px4::params::MPC_ACC_DOWN_MAX>) _param_acc_down,
+		(ParamFloat<px4::params::MPC_JERK_MAX>) _param_jerk
+	);
+#else
 	DEFINE_PARAMETERS(
 		(ParamInt<px4::params::MPC_POS_MODE>) _param_mpc_pos_mode
 	);
+#endif
 };

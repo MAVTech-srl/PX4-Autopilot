@@ -142,6 +142,8 @@ set(msg_files
 	NormalizedUnsignedSetpoint.msg
 	NpfgStatus.msg
 	ObstacleDistance.msg
+	ObstacleSphere.msg
+	CollisionShadow.msg
 	OffboardControlMode.msg
 	OnboardComputerStatus.msg
 	OpenDroneIdArmStatus.msg
